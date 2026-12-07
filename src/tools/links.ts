@@ -104,7 +104,10 @@ const ELinkOutput = z.looseObject({
   dbto: z.string().optional(),
   command: z.string(),
   groups_found: z.number(),
-  total_linked: z.number(),
+  total_linked: z
+    .number()
+    .optional()
+    .describe('Linked UID count when known; omitted when any link group is stored on the History server.'),
   stored_groups: z
     .number()
     .optional()
@@ -504,6 +507,7 @@ async function runELink(
   const { groups, histories, availableLinks, linkChecks, providerLinks } = parseELink(res.json);
   const totalLinked = groups.reduce((sum, group) => sum + group.count, 0);
   const storedGroups = groups.filter((group) => group.query_key !== undefined).length;
+  const countsKnown = groups.every((group) => group.query_key === undefined);
   const hasResults =
     groups.length > 0 || availableLinks.length > 0 || linkChecks.length > 0 || providerLinks.length > 0;
   const report: ELinkReport = {
@@ -521,7 +525,7 @@ async function runELink(
     ...(dbto !== undefined ? { dbto } : {}),
     command,
     groups_found: groups.length,
-    total_linked: totalLinked,
+    ...(countsKnown ? { total_linked: totalLinked } : {}),
     ...(storedGroups > 0 ? { stored_groups: storedGroups } : {}),
     groups,
     ...(availableLinks.length > 0 ? { available_links: availableLinks } : {}),

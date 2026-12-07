@@ -24,7 +24,7 @@ describe('ELink defaults', () => {
       cmd: 'neighbor_history',
       response_format: 'json',
     });
-    expect(result.structuredContent.total_linked).toBe(0);
+    expect(result.structuredContent.total_linked).toBeUndefined();
     expect(result.structuredContent.stored_groups).toBe(1);
     expect(result.structuredContent.histories).toHaveLength(1);
   });
