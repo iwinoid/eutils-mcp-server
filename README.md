@@ -60,7 +60,6 @@ npm run doctor    # live endpoint probe
 
 - NCBI E-utilities manual: https://www.ncbi.nlm.nih.gov/books/NBK25501/
 - MCP specification: https://modelcontextprotocol.io/specification
-- Local extracted manual (gitignored): `scratch/eutilities-manual.txt`
 
 ## License
 
