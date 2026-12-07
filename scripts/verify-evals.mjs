@@ -148,12 +148,9 @@ const solvers = [
     id: 'gene-protein-link',
     description: 'gene to protein link name',
     async solve() {
-      const link = await call('eutils_elink', {
-        dbfrom: 'gene',
-        db: 'protein',
-        uids: ['7173'],
-      });
-      return link.groups[0]?.linkname;
+      const info = await call('eutils_einfo', { db: 'gene' });
+      const links = info.links.filter((link) => link.dbto === 'protein');
+      return (links.find((link) => link.name === 'gene_protein') ?? links[0])?.name;
     },
   },
   {
