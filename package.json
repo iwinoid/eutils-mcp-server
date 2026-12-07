@@ -47,7 +47,7 @@
     "call": "node --env-file-if-exists=.env scripts/call-tool.mjs",
     "verify:evals": "npm run build && node --env-file-if-exists=.env scripts/verify-evals.mjs",
     "refresh:databases": "node --env-file-if-exists=.env scripts/refresh-databases.mjs",
-    "clean": "rm -rf dist",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "doctor": "npm run build && node --env-file-if-exists=.env scripts/doctor.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint .",
