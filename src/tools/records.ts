@@ -5,7 +5,13 @@ import { EUtilsError, type QueryParams } from '../types.js';
 import type { EUtilsClient } from '../services/eutilsClient.js';
 import { EUTILS_PARAM } from '../services/eutilsParams.js';
 import { resolveFetchFormat, resolveSequenceOptions } from '../services/fetchFormats.js';
-import { errorResult, fenceUntrusted, respond, type ToolTextResult } from '../services/formatters.js';
+import {
+  errorResult,
+  fenceUntrusted,
+  respond,
+  sanitizeUntrusted,
+  type ToolTextResult,
+} from '../services/formatters.js';
 import { chunk, validateRetmax } from '../services/validate.js';
 import { parseESummary, type CompactRecord } from './parse.js';
 import {
@@ -116,8 +122,28 @@ const EFetchOutput = z.looseObject({
   retmode: z.string(),
   record_count: z.number().optional(),
   batches: z.number().optional(),
-  text: z.string().describe('Raw record text. The markdown rendering fences it as external data.'),
+  text: z
+    .string()
+    .describe('Record text with fence markers removed. The markdown rendering fences it as external data.'),
+  untrusted: z
+    .boolean()
+    .optional()
+    .describe('Present when text is raw record data, not a rendering the server controls.'),
 });
+function sanitizeRecord(record: CompactRecord): CompactRecord {
+  const sanitized: CompactRecord = { uid: sanitizeUntrusted(record.uid) };
+  for (const [key, value] of Object.entries(record)) {
+    if (key === 'uid') continue;
+    if (typeof value === 'string') {
+      sanitized[key] = sanitizeUntrusted(value);
+    } else if (Array.isArray(value)) {
+      sanitized[key] = value.map((item) => (typeof item === 'string' ? sanitizeUntrusted(item) : item));
+    } else {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
+}
 function renderRecordMarkdown(record: CompactRecord, index: number): string {
   const title = typeof record['title'] === 'string' ? record['title'] : '(no title)';
   const lines = [`### ${index + 1}. ${title}`, '', `- **UID**: ${record['uid']}`];
@@ -182,7 +208,7 @@ async function runESummary(
     }
     const res = await client.request({ endpoint: 'esummary.fcgi', params, signal });
     const { records } = parseESummary(res.json, db);
-    allRecords.push(...records);
+    allRecords.push(...records.map(sanitizeRecord));
   }
   const offset = source.id !== undefined ? 0 : retstart;
   const count = allRecords.length;
@@ -276,7 +302,8 @@ async function runEFetch(
     retmode: format.retmode ?? 'default',
     ...(recordCount !== undefined ? { record_count: recordCount } : {}),
     ...(batches.length > 1 ? { batches: batches.length } : {}),
-    text: body,
+    text: sanitizeUntrusted(body),
+    untrusted: true,
   };
   const markdown = [
     `# EFetch: \`${db}\` records (${format.label})`,
