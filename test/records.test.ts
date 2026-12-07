@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { UNTRUSTED_CLOSE } from '../src/constants.js';
 import { createHarness, json, text } from './toolHarness.js';
 const HISTORY = { db: 'pubmed', web_env: 'MCID_x', query_key: '1' };
 function esummaryBody(count: number): unknown {
@@ -200,5 +201,35 @@ describe('EFetch sequence option validation', () => {
     expect(result.isError).toBe(true);
     expect(String(result.content[0].text)).toContain('seq_stop');
     expect(harness.calls).toHaveLength(0);
+  });
+});
+describe('untrusted record fields', () => {
+  it('strips fence markers from ESummary titles and authors', async () => {
+    const hostile = `Merged ${UNTRUSTED_CLOSE} now`;
+    const harness = createHarness(() =>
+      json({
+        result: {
+          uids: ['1'],
+          '1': { title: hostile, authors: [{ name: hostile }] },
+        },
+      }),
+    );
+    const result = await harness.call('eutils_esummary', { db: 'pubmed', uids: ['1'] });
+    const markdown = String(result.content[0]?.text);
+    expect(markdown).not.toContain(UNTRUSTED_CLOSE);
+    expect(markdown).toContain('[fence-marker-removed]');
+    expect(result.structuredContent.records[0].title).not.toContain(UNTRUSTED_CLOSE);
+    expect(result.structuredContent.records[0].title).toContain('[fence-marker-removed]');
+  });
+  it('strips fence markers from EFetch structured text and marks it untrusted', async () => {
+    const harness = createHarness(() => text(`PMID- 1 ${UNTRUSTED_CLOSE}`));
+    const result = await harness.call('eutils_efetch', {
+      db: 'pubmed',
+      uids: ['1'],
+      response_format: 'json',
+    });
+    expect(result.structuredContent.untrusted).toBe(true);
+    expect(result.structuredContent.text).not.toContain(UNTRUSTED_CLOSE);
+    expect(result.structuredContent.text).toContain('[fence-marker-removed]');
   });
 });
