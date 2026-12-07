@@ -1,7 +1,15 @@
 import tseslint from 'typescript-eslint';
 export default tseslint.config(
   {
-    ignores: ['dist/**', 'node_modules/**', '.npmcache/**', '.mcp-inspector/**', 'coverage/**', 'scratch/**'],
+    ignores: [
+      'dist/**',
+      'node_modules/**',
+      '.npmcache/**',
+      '.mcp-inspector/**',
+      'coverage/**',
+      'scratch/**',
+      '.agents/**',
+    ],
   },
   ...tseslint.configs.recommended,
   {
