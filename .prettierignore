@@ -8,6 +8,7 @@ scratch/
 
 # Harness memory files are machine-written session notes, not source.
 .memsearch/
+.agents/
 
 # Verbatim NCBI captures. These are byte-faithful responses recorded from the
 # live API and used as parser fixtures. Reformatting them would destroy the
