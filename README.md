@@ -37,7 +37,7 @@ MCP client
 
 ## Run
 
-Node.js 22.9 or newer.
+Node.js 22.20 or newer.
 
 ```console
 npm install
