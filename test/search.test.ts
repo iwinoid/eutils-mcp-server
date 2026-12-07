@@ -151,6 +151,17 @@ describe('ESearch History and date limits', () => {
     expect(markdown).toContain('Count-only request');
     expect(markdown).not.toContain('Showing 0');
   });
+  it('renders the page UIDs as a JSON array that can be passed to eutils_esummary', async () => {
+    const harness = createHarness(() => json(esearchBody()));
+    const result = await harness.call('eutils_esearch', {
+      db: 'pubmed',
+      term: 'cancer',
+    });
+    const markdown = String(result.content[0]?.text);
+    const uidsBlock = markdown.match(/## UIDs\n\n(\[[^\n]+\])/);
+    expect(uidsBlock).not.toBeNull();
+    expect(JSON.parse(uidsBlock![1]!)).toEqual(result.structuredContent.uids);
+  });
 });
 describe('EPost WebEnv', () => {
   it('posts UIDs into a supplied WebEnv', async () => {

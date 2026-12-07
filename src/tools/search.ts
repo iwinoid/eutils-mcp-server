@@ -3,7 +3,13 @@ import * as z from 'zod';
 import { DEFAULT_RETMAX } from '../constants.js';
 import { EUtilsError, type QueryParams } from '../types.js';
 import type { EUtilsClient } from '../services/eutilsClient.js';
-import { errorResult, pageInfo, respond, type ToolTextResult } from '../services/formatters.js';
+import {
+  errorResult,
+  formatUidArray,
+  pageInfo,
+  respond,
+  type ToolTextResult,
+} from '../services/formatters.js';
 import {
   parseUids,
   validateDatabase,
@@ -210,7 +216,7 @@ async function runESearch(
             ].join('\n')
           : '',
         '',
-        uids.length > 0 ? `## UIDs\n\n${uids.join(', ')}` : 'No UIDs returned for this page.',
+        uids.length > 0 ? `## UIDs\n\n${formatUidArray(uids)}` : 'No UIDs returned for this page.',
         '',
         page.has_more
           ? `More results available. Either call again with retstart=${page.next_offset}, or pass the history handle below to eutils_esummary / eutils_efetch.`
@@ -229,7 +235,7 @@ async function runESearch(
           : '',
         '',
         uids.length > 0
-          ? `Next: call \`eutils_esummary\` with db="${db}" and these UIDs to screen titles before fetching full records.`
+          ? `Next: call \`eutils_esummary\` with db="${db}" and the JSON array above as \`uids\` to screen titles before fetching full records.`
           : total > 0
             ? 'Next: the page is empty but matches exist. Lower retstart.'
             : 'Next: check the spelling with `eutils_espell`, or try `eutils_egquery` to find a database that has matches.',

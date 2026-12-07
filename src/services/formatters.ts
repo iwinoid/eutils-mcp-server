@@ -216,3 +216,6 @@ export function bulletList(items: readonly string[], placeholder = 'None.'): str
   if (items.length === 0) return placeholder;
   return items.map((item) => `- ${item}`).join('\n');
 }
+export function formatUidArray(uids: readonly string[]): string {
+  return `[${uids.map((uid) => JSON.stringify(uid)).join(', ')}]`;
+}
