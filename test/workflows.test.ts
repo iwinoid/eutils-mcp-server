@@ -149,4 +149,36 @@ describe('link_then_fetch format defaults', () => {
     expect(efetch!.params).toMatchObject({ rettype: 'medline', retmode: 'text' });
     expect(result.structuredContent.rettype).toBe('medline');
   });
+  it('refuses to guess between multiple non-canonical link names', async () => {
+    const harness = createHarness((req) => {
+      if (req.endpoint === 'epost.fcgi') {
+        return text('<ePostResult><WebEnv>MCID_X</WebEnv><QueryKey>1</QueryKey></ePostResult>');
+      }
+      if (req.endpoint === 'elink.fcgi') {
+        return json({
+          linksets: [
+            {
+              linksetdbhistories: [
+                { dbto: 'protein', linkname: 'gene_protein_refs', querykey: '2' },
+                { dbto: 'protein', linkname: 'gene_protein_variants', querykey: '3' },
+              ],
+              webenv: 'MCID_Y',
+            },
+          ],
+        });
+      }
+      return text('unexpected', 500);
+    });
+    const result = await harness.call('eutils_link_then_fetch', {
+      dbfrom: 'gene',
+      db: 'protein',
+      uids: ['7173'],
+      response_format: 'json',
+    });
+    expect(result.isError).toBe(true);
+    expect(String(result.content[0]?.text)).toContain('gene_protein_refs');
+    expect(String(result.content[0]?.text)).toContain('gene_protein_variants');
+    expect(String(result.content[0]?.text)).toContain('linkname');
+    expect(harness.calls.some((call) => call.endpoint === 'efetch.fcgi')).toBe(false);
+  });
 });

@@ -8,7 +8,7 @@ import { resolveFetchFormat, type FetchFormat } from '../services/fetchFormats.j
 import { errorResult, fenceUntrusted, respond, type ToolTextResult } from '../services/formatters.js';
 import { parseUids, validateDatabase, validateRetmax } from '../services/validate.js';
 import { parseXml } from '../services/xml.js';
-import { parseELink, parseEPost, parseESearch } from './parse.js';
+import { parseELink, parseEPost, parseESearch, type LinkGroup } from './parse.js';
 import { ResponseFormatSchema, requireTerm, STATEFUL_ANNOTATIONS } from './common.js';
 const SearchThenFetchInput = z.object({
   db: z.string().min(1).describe('Entrez database to search, for example "pubmed".'),
@@ -218,6 +218,33 @@ function countFastaRecords(body: string): number {
   if (body.length === 0) return 0;
   return body.split(/\r?\n(?=>)/).filter((part) => part.startsWith('>')).length;
 }
+function formatLinkNames(candidates: readonly LinkGroup[]): string {
+  return candidates.length > 0 ? candidates.map((group) => `"${group.linkname}"`).join(', ') : 'none';
+}
+function selectLinkGroup(
+  candidates: readonly LinkGroup[],
+  requested: string | undefined,
+  dbfrom: string,
+  dbto: string,
+): LinkGroup | undefined {
+  if (requested !== undefined && requested.length > 0) {
+    const named = candidates.find((group) => group.linkname === requested);
+    if (named !== undefined) return named;
+    throw new EUtilsError(
+      'validation',
+      `No link named "${requested}" connects ${dbfrom} to ${dbto}.`,
+      `Available link names: ${formatLinkNames(candidates)}. Omit linkname, or pass one of them.`,
+    );
+  }
+  const canonical = candidates.find((group) => group.linkname === `${dbfrom}_${dbto}`);
+  if (canonical !== undefined) return canonical;
+  if (candidates.length <= 1) return candidates[0];
+  throw new EUtilsError(
+    'validation',
+    `${candidates.length} link names connect ${dbfrom} to ${dbto}: ${formatLinkNames(candidates)}.`,
+    'Pass linkname to choose one; the server does not guess which set to download.',
+  );
+}
 async function runLinkThenFetch(
   client: EUtilsClient,
   input: z.infer<typeof LinkThenFetchInput>,
@@ -252,9 +279,7 @@ async function runLinkThenFetch(
   const linkRes = await client.request({ endpoint: 'elink.fcgi', params: linkParams, signal });
   const { groups, webEnv, histories } = parseELink(linkRes.json);
   const candidates = groups.filter((group) => group.dbto === dbto && group.query_key !== undefined);
-  const preferred = input.linkname
-    ? candidates.find((group) => group.linkname === input.linkname)
-    : (candidates.find((group) => group.linkname === dbfrom + '_' + dbto) ?? candidates[0]);
+  const preferred = selectLinkGroup(candidates, input.linkname, dbfrom, dbto);
   const target: HistoryRef | undefined =
     preferred?.query_key !== undefined && webEnv !== undefined
       ? { db: dbto, web_env: webEnv, query_key: preferred.query_key }
