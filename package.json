@@ -59,7 +59,7 @@
     "prepublishOnly": "npm run ci"
   },
   "engines": {
-    "node": ">=22.9.0"
+    "node": ">=22.20.0"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",
