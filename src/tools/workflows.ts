@@ -5,7 +5,13 @@ import { EUtilsError, type HistoryRef, type QueryParams } from '../types.js';
 import type { EUtilsClient } from '../services/eutilsClient.js';
 import { EUTILS_PARAM } from '../services/eutilsParams.js';
 import { resolveFetchFormat, type FetchFormat } from '../services/fetchFormats.js';
-import { errorResult, fenceUntrusted, respond, type ToolTextResult } from '../services/formatters.js';
+import {
+  errorResult,
+  fenceUntrusted,
+  respond,
+  sanitizeUntrusted,
+  type ToolTextResult,
+} from '../services/formatters.js';
 import { parseUids, validateDatabase, validateRetmax } from '../services/validate.js';
 import { parseXml } from '../services/xml.js';
 import { parseELink, parseEPost, parseESearch, type LinkGroup } from './parse.js';
@@ -71,7 +77,13 @@ const SearchThenFetchOutput = z.looseObject({
   rettype: z.string().optional(),
   retmode: z.string().optional(),
   history: HistoryRefOutput,
-  text: z.string(),
+  text: z
+    .string()
+    .describe('Record text with fence markers removed. The markdown rendering fences it as external data.'),
+  untrusted: z
+    .boolean()
+    .optional()
+    .describe('Present when text is raw record data, not a rendering the server controls.'),
 });
 const LinkThenFetchOutput = z.looseObject({
   dbfrom: z.string(),
@@ -87,7 +99,13 @@ const LinkThenFetchOutput = z.looseObject({
   retmode: z.string().optional(),
   source_history: HistoryRefOutput.optional(),
   history: HistoryRefOutput.optional(),
-  text: z.string(),
+  text: z
+    .string()
+    .describe('Record text with fence markers removed. The markdown rendering fences it as external data.'),
+  untrusted: z
+    .boolean()
+    .optional()
+    .describe('Present when text is raw record data, not a rendering the server controls.'),
 });
 async function searchToHistory(
   client: EUtilsClient,
@@ -193,7 +211,8 @@ async function runSearchThenFetch(
     rettype: format.rettype ?? 'default',
     retmode: format.retmode ?? 'default',
     history,
-    text: body,
+    text: sanitizeUntrusted(body),
+    untrusted: true,
   };
   const markdown = [
     `# Search and fetch: \`${term}\``,
@@ -316,7 +335,8 @@ async function runLinkThenFetch(
     retmode: format.retmode ?? 'default',
     source_history: source.history,
     history: targetHistory,
-    text: body,
+    text: sanitizeUntrusted(body),
+    untrusted: true,
   };
   const markdown = [
     `# Link and fetch: \`${dbfrom}\` → \`${dbto}\``,
