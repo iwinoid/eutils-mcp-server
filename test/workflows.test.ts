@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { UNTRUSTED_CLOSE } from '../src/constants.js';
 import { createHarness, json, text } from './toolHarness.js';
 describe('link_then_fetch', () => {
   it('prefers the canonical dbfrom_dbto link and reports bounded counts', async () => {
@@ -180,5 +181,41 @@ describe('link_then_fetch format defaults', () => {
     expect(String(result.content[0]?.text)).toContain('gene_protein_variants');
     expect(String(result.content[0]?.text)).toContain('linkname');
     expect(harness.calls.some((call) => call.endpoint === 'efetch.fcgi')).toBe(false);
+  });
+});
+describe('untrusted workflow text', () => {
+  it('strips fence markers from search_then_fetch structured text', async () => {
+    const harness = createHarness((req) => {
+      if (req.endpoint === 'esearch.fcgi') return json(searchJson(1));
+      if (req.endpoint === 'efetch.fcgi') return text(`PMID- 1 ${UNTRUSTED_CLOSE}`);
+      return text('unexpected', 500);
+    });
+    const result = await harness.call('eutils_search_then_fetch', {
+      db: 'pubmed',
+      term: 'example',
+      response_format: 'json',
+    });
+    expect(result.structuredContent.untrusted).toBe(true);
+    expect(result.structuredContent.text).not.toContain(UNTRUSTED_CLOSE);
+    expect(result.structuredContent.text).toContain('[fence-marker-removed]');
+  });
+  it('strips fence markers from link_then_fetch structured text', async () => {
+    const harness = createHarness((req) => {
+      if (req.endpoint === 'epost.fcgi') {
+        return text('<ePostResult><WebEnv>MCID_X</WebEnv><QueryKey>1</QueryKey></ePostResult>');
+      }
+      if (req.endpoint === 'elink.fcgi') return json(elinkJson('pmc'));
+      if (req.endpoint === 'efetch.fcgi') return text(`PMID- 1 ${UNTRUSTED_CLOSE}`);
+      return text('unexpected', 500);
+    });
+    const result = await harness.call('eutils_link_then_fetch', {
+      dbfrom: 'pubmed',
+      db: 'pmc',
+      uids: ['31452104'],
+      response_format: 'json',
+    });
+    expect(result.structuredContent.untrusted).toBe(true);
+    expect(result.structuredContent.text).not.toContain(UNTRUSTED_CLOSE);
+    expect(result.structuredContent.text).toContain('[fence-marker-removed]');
   });
 });
