@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript"],
+  "categories": { "correctness": "error" },
+  "env": { "builtin": true, "node": true },
+  "rules": {
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": ["error", { "prefer": "type-imports" }],
+    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "no-console": ["error", { "allow": ["error"] }]
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**/*.mjs", "test/**/*.ts"],
+      "rules": { "no-console": "off", "typescript/no-explicit-any": "off" }
+    }
+  ],
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**",
+    ".npmcache/**",
+    ".mcp-inspector/**",
+    "coverage/**",
+    "scratch/**",
+    ".agents/**"
+  ]
+}

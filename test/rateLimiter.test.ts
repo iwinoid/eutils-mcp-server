@@ -40,6 +40,20 @@ describe('TokenBucket', () => {
     await bucket.acquire();
     expect(clock.sleeps).toHaveLength(1);
   });
+  it('rejects immediately when the signal is already aborted', async () => {
+    const bucket = new TokenBucket(3, 3, new FakeClock());
+    const controller = new AbortController();
+    controller.abort();
+    await expect(bucket.acquire(controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+  it('rejects a queued wait when the signal aborts', async () => {
+    const bucket = new TokenBucket(1, 1, new FakeClock());
+    await bucket.acquire();
+    const controller = new AbortController();
+    const pending = bucket.acquire(controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
 });
 describe('createRateLimiter', () => {
   it('allows 3 requests per second without an API key', () => {

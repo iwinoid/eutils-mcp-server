@@ -112,6 +112,21 @@ describe('respond', () => {
     expect(() => JSON.parse(resultText(result))).not.toThrow();
     expect(String(structuredContent(result)['text']).length).toBeLessThanOrEqual(25000);
   });
+  it('shrinks a large array until the structured payload fits', () => {
+    const list = Array.from({ length: 4000 }, (_, index) => `value-${index}`);
+    const result = respond({ structured: { list }, markdown: '', format: 'json' });
+    const parsed = JSON.parse(resultText(result)) as { list: string[]; truncated: boolean };
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.list.length).toBeLessThan(4000);
+  });
+  it('replaces a payload that cannot be shrunk enough with a truncation notice', () => {
+    const wide: Record<string, string> = {};
+    for (let index = 0; index < 4000; index += 1) wide[`key-${index}`] = 'v'.repeat(40);
+    const result = respond({ structured: wide, markdown: '', format: 'json' });
+    const parsed = JSON.parse(resultText(result)) as { truncated: boolean; truncation_message: string };
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.truncation_message).toContain('reduced to fit');
+  });
 });
 describe('errorResult', () => {
   it('renders an EUtilsError with its suggestion', () => {

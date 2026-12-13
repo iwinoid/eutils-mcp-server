@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EUtilsClient,
+  createClientFromEnv,
   embeddedError,
   isAllowedHost,
   redact,
@@ -305,5 +306,61 @@ describe('EUtilsClient capabilities', () => {
     await client.request({ endpoint: 'esearch.fcgi', params: { db: 'pubmed', term: 'x' } });
     expect(calls).toHaveLength(2);
     expect(calls[1]! - calls[0]!).toBeGreaterThanOrEqual(334);
+  });
+});
+describe('EUtilsClient credential resolution', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('reads the API key, email, and tool from the environment', () => {
+    vi.stubEnv('NCBI_API_KEY', 'KEY1');
+    vi.stubEnv('NCBI_EMAIL', 'dev@example.com');
+    vi.stubEnv('NCBI_TOOL', 'my-tool');
+    const client = createClientFromEnv({ maxRetries: 0 });
+    expect(client.hasApiKey).toBe(true);
+    expect(client.ratePerSecond).toBe(10);
+  });
+  it('falls back to the anonymous ceiling when the key is absent', () => {
+    vi.stubEnv('NCBI_API_KEY', '');
+    vi.stubEnv('NCBI_EMAIL', '');
+    vi.stubEnv('NCBI_TOOL', '');
+    const client = createClientFromEnv({ maxRetries: 0 });
+    expect(client.hasApiKey).toBe(false);
+    expect(client.ratePerSecond).toBe(3);
+  });
+});
+describe('EUtilsClient edge responses', () => {
+  it('reads a successful response that has no body', async () => {
+    const { client } = makeClient(async () => new Response(null, { status: 200 }));
+    const result = await client.request({ endpoint: 'einfo.fcgi', params: {} });
+    expect(result.text).toBe('');
+  });
+  it('returns a redirect response that carries no Location header', async () => {
+    const { client } = makeClient(async () => new Response(null, { status: 301 }));
+    const result = await client.request({ endpoint: 'einfo.fcgi', params: {} });
+    expect(result.status).toBe(301);
+  });
+  it('reports a 414 for a POST request as a validation error', async () => {
+    const { client } = makeClient(async () => textResponse('too long', 414), { maxRetries: 0 });
+    await expect(
+      client.request({ endpoint: 'esummary.fcgi', params: { db: 'pubmed', id: '1' }, method: 'POST' }),
+    ).rejects.toMatchObject({ kind: 'validation' });
+  });
+  it('maps a 404 to not_found', async () => {
+    const { client } = makeClient(async () => textResponse('missing', 404), { maxRetries: 0 });
+    await expect(
+      client.request({ endpoint: 'efetch.fcgi', params: { db: 'pubmed', id: '1' } }),
+    ).rejects.toMatchObject({ kind: 'not_found' });
+  });
+  it('maps an AbortError thrown by fetch to cancelled', async () => {
+    const { client } = makeClient(
+      async () => {
+        const error = new Error('aborted');
+        error.name = 'AbortError';
+        throw error;
+      },
+      { maxRetries: 0 },
+    );
+    await expect(
+      client.request({ endpoint: 'esearch.fcgi', params: { db: 'pubmed', term: 'x' } }),
+    ).rejects.toMatchObject({ kind: 'cancelled' });
   });
 });
