@@ -12,10 +12,16 @@ import {
   sanitizeUntrusted,
   type ToolTextResult,
 } from '../services/formatters.js';
-import { parseUids, validateDatabase, validateHistory, validateRetmax } from '../services/validate.js';
+import {
+  parseUids,
+  requireTerm,
+  validateDatabase,
+  validateHistory,
+  validateRetmax,
+} from '../services/validate.js';
 import { parseXml } from '../services/xml.js';
-import { parseELink, parseEPost, parseESearch, type LinkGroup } from './parse.js';
-import { HistorySchema, ResponseFormatSchema, requireTerm, STATEFUL_ANNOTATIONS } from './common.js';
+import { parseELink, parseEPost, parseESearch, type LinkGroup } from '../services/parse.js';
+import { HistorySchema, ResponseFormatSchema, STATEFUL_ANNOTATIONS } from './contracts.js';
 import { NextStepSchema, nextStep } from './handoff.js';
 const SearchThenFetchInput = z.object({
   db: z.string().min(1).describe('Entrez database to search, for example "pubmed".'),

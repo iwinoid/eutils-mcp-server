@@ -12,14 +12,15 @@ import {
 } from '../services/formatters.js';
 import {
   parseUids,
+  requireTerm,
   validateDatabase,
   validateHistory,
   validateRetmax,
   validateWebEnv,
 } from '../services/validate.js';
 import { parseXml } from '../services/xml.js';
-import { parseEPost, parseESearch } from './parse.js';
-import { HistorySchema, ResponseFormatSchema, requireTerm, STATEFUL_ANNOTATIONS } from './common.js';
+import { parseEPost, parseESearch } from '../services/parse.js';
+import { HistorySchema, ResponseFormatSchema, STATEFUL_ANNOTATIONS } from './contracts.js';
 import { NextStepSchema, nextStep } from './handoff.js';
 const ESearchInput = z.object({
   db: z.string().min(1).describe('Entrez database to search, for example "pubmed" or "protein".'),

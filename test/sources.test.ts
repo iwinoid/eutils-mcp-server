@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applySource, resolveDbAndSource, resolveSource, requireTerm } from '../src/tools/common.js';
+import { requireTerm } from '../src/services/validate.js';
+import { applySource, resolveDbAndSource, resolveSource } from '../src/tools/sources.js';
 import { EUtilsError } from '../src/types.js';
 const GOOD_HISTORY = { db: 'pubmed', web_env: 'MCID_abc123', query_key: '1' };
 describe('resolveSource', () => {

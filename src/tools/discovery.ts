@@ -3,10 +3,10 @@ import * as z from 'zod';
 import { EUtilsError, type QueryParams } from '../types.js';
 import type { EUtilsClient } from '../services/eutilsClient.js';
 import { errorResult, respond, type ToolTextResult } from '../services/formatters.js';
-import { validateDatabase } from '../services/validate.js';
+import { requireTerm, validateDatabase } from '../services/validate.js';
 import { asArray, parseXml, textOf } from '../services/xml.js';
-import { parseEGQuery, parseESpell, requireSection, type EGQueryEntry } from './parse.js';
-import { READ_ONLY_ANNOTATIONS, ResponseFormatSchema, requireTerm } from './common.js';
+import { parseEGQuery, parseESpell, requireSection, type EGQueryEntry } from '../services/parse.js';
+import { READ_ONLY_ANNOTATIONS, ResponseFormatSchema } from './contracts.js';
 import { NextStepSchema, nextStep } from './handoff.js';
 const EInfoInput = z.object({
   db: z

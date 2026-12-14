@@ -1,5 +1,5 @@
 import { EUtilsError, type HistoryRef } from '../types.js';
-import { asArray, textOf } from '../services/xml.js';
+import { asArray, textOf } from './xml.js';
 const PUBMED = 'pubmed';
 const GENERIC_DROP = new Set([
   'references',
