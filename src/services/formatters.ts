@@ -63,7 +63,7 @@ export function truncateWithNotice(
 export interface RespondInput {
   structured: Record<string, unknown>;
   markdown: string;
-  format: ResponseFormat;
+  format?: ResponseFormat | undefined;
   truncate?: TruncateOptions;
 }
 const STRUCTURED_TRUNCATION_NOTICE =
@@ -158,11 +158,12 @@ function budgetStructured(
   return { value: cloned as Record<string, unknown>, truncated: true };
 }
 export function respond(input: RespondInput): ToolTextResult {
+  const format = input.format ?? 'json';
   const budget = budgetStructured(input.structured, CHARACTER_LIMIT - 400);
   const structured = budget.truncated
     ? { ...budget.value, truncated: true, truncation_message: STRUCTURED_TRUNCATION_NOTICE }
     : budget.value;
-  if (input.format === 'json') {
+  if (format === 'json') {
     let text = JSON.stringify(structured, null, 2);
     if (text.length > CHARACTER_LIMIT) text = JSON.stringify(structured);
     return { content: [{ type: 'text', text }], structuredContent: structured };

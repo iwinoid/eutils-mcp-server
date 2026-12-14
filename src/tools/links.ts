@@ -15,6 +15,8 @@ import {
 } from './parse.js';
 import {
   applySource,
+  NextStepSchema,
+  nextStep,
   READ_ONLY_ANNOTATIONS,
   requireTerm,
   resolveSource,
@@ -167,10 +169,12 @@ const ELinkOutput = z.looseObject({
     .array(z.looseObject({ db: z.string(), web_env: z.string(), query_key: z.string() }))
     .optional()
     .describe('Present when cmd is neighbor_history.'),
+  next: NextStepSchema.optional(),
 });
 const ECitMatchOutput = z.looseObject({
   submitted: z.number(),
   matched: z.number(),
+  pmids: z.array(z.string()).describe('PMIDs of the matched citations, ready for eutils_esummary.'),
   records: z.array(
     z.looseObject({
       journal: z.string(),
@@ -182,6 +186,7 @@ const ECitMatchOutput = z.looseObject({
       matched: z.boolean(),
     }),
   ),
+  next: NextStepSchema.optional(),
 });
 const LINK_NAME_PATTERN = /^[a-z0-9_]{1,64}$/;
 const HOLDING_PATTERN = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -520,6 +525,32 @@ async function runELink(
     providerLinks,
     totalLinked,
   };
+  const firstHistory = histories[0];
+  const firstGroup = groups.find((group) => group.ids.length > 0);
+  const firstAvailable = availableLinks[0];
+  const next =
+    firstHistory !== undefined
+      ? nextStep('eutils_efetch', { history: firstHistory }, 'Download the linked records.')
+      : command === 'acheck' && firstAvailable !== undefined
+        ? nextStep(
+            'eutils_elink',
+            {
+              dbfrom,
+              db: firstAvailable.dbto,
+              ...(source.id !== undefined
+                ? { uids: source.id.split(',') }
+                : { history: { db: dbfrom, web_env: source.webEnv, query_key: source.queryKey } }),
+              linkname: firstAvailable.linkname,
+            },
+            'Follow this link name for the same source set.',
+          )
+        : firstGroup !== undefined
+          ? nextStep(
+              'eutils_esummary',
+              { db: firstGroup.dbto, uids: firstGroup.ids.slice(0, 20) },
+              'Screen the linked UIDs before downloading the records.',
+            )
+          : undefined;
   const structured = {
     dbfrom,
     ...(dbto !== undefined ? { dbto } : {}),
@@ -532,6 +563,7 @@ async function runELink(
     ...(linkChecks.length > 0 ? { link_checks: linkChecks } : {}),
     ...(providerLinks.length > 0 ? { provider_links: providerLinks } : {}),
     ...(histories.length > 0 ? { histories } : {}),
+    ...(next !== undefined ? { next } : {}),
   };
   const blocks: string[] = [elinkHeading(report), elinkSummary(report)];
   if (groups.length > 0) blocks.push(groups.map((group) => groupBlock(group)).join('\n\n'));
@@ -544,8 +576,8 @@ async function runELink(
       `No links found for these UIDs. Try \`eutils_einfo\` with db="${dbfrom}" to list available link names.`,
     );
   }
-  const nextStep = elinkNextStep(report);
-  if (nextStep.length > 0) blocks.push(nextStep);
+  const nextHint = elinkNextStep(report);
+  if (nextHint.length > 0) blocks.push(nextHint);
   return respond({ structured, markdown: blocks.join('\n\n'), format: input.response_format });
 }
 async function runECitMatch(
@@ -595,10 +627,21 @@ async function runECitMatch(
   });
   const records = parseECitMatch(res.text, cleaned);
   const matched = records.filter((record) => record.matched);
+  const pmids = matched.map((record) => record.pmid);
   const structured = {
     submitted: cleaned.length,
     matched: matched.length,
     records,
+    pmids,
+    ...(pmids.length > 0
+      ? {
+          next: nextStep(
+            'eutils_esummary',
+            { db: 'pubmed', uids: pmids },
+            'Screen the matched PMIDs before fetching full records.',
+          ),
+        }
+      : {}),
   };
   const markdown = [
     `# ECitMatch: ${matched.length} of ${cleaned.length} citation(s) resolved`,
@@ -641,7 +684,7 @@ Args:
   - datetype ('pdat' | 'edat' | 'mdat', optional): date field for reldate or mindate/maxdate. Only with cmd="neighbor" or cmd="neighbor_history" and dbfrom="pubmed".
   - reldate (number, optional): only linked records with a datetype date in the last N days. Requires datetype.
   - mindate, maxdate (string, optional): datetype date range as YYYY, YYYY/MM, or YYYY/MM/DD. Use both bounds together.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Supply either uids or history, never both.
 
@@ -689,7 +732,7 @@ Args:
   - citations (string[]): each string formatted as
     journal_title|year|volume|first_page|author_name|your_key|
     A trailing pipe is optional and is added for you.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Returns:
   { submitted, matched,

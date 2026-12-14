@@ -6,7 +6,13 @@ import { errorResult, respond, type ToolTextResult } from '../services/formatter
 import { validateDatabase } from '../services/validate.js';
 import { asArray, parseXml, textOf } from '../services/xml.js';
 import { parseEGQuery, parseESpell, requireSection, type EGQueryEntry } from './parse.js';
-import { READ_ONLY_ANNOTATIONS, ResponseFormatSchema, requireTerm } from './common.js';
+import {
+  NextStepSchema,
+  nextStep,
+  READ_ONLY_ANNOTATIONS,
+  ResponseFormatSchema,
+  requireTerm,
+} from './common.js';
 const EInfoInput = z.object({
   db: z
     .string()
@@ -47,6 +53,7 @@ const EInfoOutput = z.looseObject({
     .optional(),
   link_count: z.number().optional(),
   links: z.array(z.looseObject({ name: z.string(), dbto: z.string() })).optional(),
+  next: NextStepSchema.optional(),
 });
 const EGQueryOutput = z.looseObject({
   term: z.string(),
@@ -60,12 +67,14 @@ const EGQueryOutput = z.looseObject({
     .describe('Databases whose fallback ESearch failed; these are not no-match results.'),
   degraded: z.boolean().optional().describe('True when the fallback produced this result.'),
   degraded_reason: z.string().optional(),
+  next: NextStepSchema.optional(),
 });
 const ESpellOutput = z.looseObject({
   database: z.string(),
   query: z.string(),
   corrected_query: z.string(),
   changed: z.boolean(),
+  next: NextStepSchema.optional(),
 });
 interface DbField {
   name: string;
@@ -149,6 +158,7 @@ async function runEInfo(
     fields,
     link_count: links.length,
     links,
+    next: nextStep('eutils_esearch', { db: dbname }, 'Search this database with a term.'),
   };
   const markdown = [
     `# ${structured.menu_name || dbname} (\`${dbname}\`)`,
@@ -230,6 +240,15 @@ async function runEGQuery(
           degraded_note:
             'The real EGQuery could not be reached, so this result covers a curated subset of databases using ESearch instead of all 38.',
           ...(degradedHint ? { degraded_hint: degradedHint } : {}),
+        }
+      : {}),
+    ...(hits.length > 0
+      ? {
+          next: nextStep(
+            'eutils_esearch',
+            { db: hits[0]!.db, term },
+            'Search the database with the most matches for this term.',
+          ),
         }
       : {}),
   };
@@ -357,6 +376,15 @@ async function runESpell(
     query,
     corrected_query: corrected,
     changed,
+    ...(changed
+      ? {
+          next: nextStep(
+            'eutils_esearch',
+            { db, term: corrected },
+            'Search again with the corrected spelling.',
+          ),
+        }
+      : {}),
   };
   const markdown = [
     `# Spelling check in \`${db}\``,
@@ -383,7 +411,7 @@ databases.
 Args:
   - db (string, optional): database to describe, for example "pubmed". Omit to list all.
   - version ('2.0', optional): request EInfo 2.0, which adds is_truncatable and is_rangeable to every field.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Returns:
   Without db: { count, databases: string[] }
@@ -424,7 +452,7 @@ It returns counts only, never records.
 
 Args:
   - term (string): Entrez text query, for example "CRISPR base editing".
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Returns:
   { term, databases_searched, databases_with_hits,
@@ -463,7 +491,7 @@ Error Handling:
 Args:
   - db (string): database to check against, for example "pubmed".
   - term (string): query to check, for example "breast cancr".
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Returns:
   { database, query, corrected_query, changed }

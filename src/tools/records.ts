@@ -17,6 +17,8 @@ import { parseESummary, type CompactRecord } from './parse.js';
 import {
   applySource,
   HistorySchema,
+  NextStepSchema,
+  nextStep,
   READ_ONLY_ANNOTATIONS,
   resolveDbAndSource,
   ResponseFormatSchema,
@@ -115,6 +117,9 @@ const ESummaryOutput = z.looseObject({
   next_offset: z.number().optional(),
   batches: z.number().optional().describe('Present when the UID list needed more than one request.'),
   records: z.array(z.looseObject({ uid: z.string(), title: z.string().optional() })),
+  uids: z.array(z.string()).describe('UIDs of the returned records, ready for eutils_efetch.'),
+  history: HistorySchema.optional().describe('Present when the summaries were read from a History set.'),
+  next: NextStepSchema.optional(),
 });
 const EFetchOutput = z.looseObject({
   database: z.string(),
@@ -122,6 +127,11 @@ const EFetchOutput = z.looseObject({
   retmode: z.string(),
   record_count: z.number().optional(),
   batches: z.number().optional(),
+  retstart: z.number().optional().describe('Present when the records were read from a History set.'),
+  retmax: z.number().optional().describe('Present when the records were read from a History set.'),
+  uids: z.array(z.string()).optional().describe('Present when the records were requested by UID.'),
+  history: HistorySchema.optional().describe('Present when the records were read from a History set.'),
+  next: NextStepSchema.optional(),
   text: z
     .string()
     .describe('Record text with fence markers removed. The markdown rendering fences it as external data.'),
@@ -215,6 +225,20 @@ async function runESummary(
   const total = source.id !== undefined ? count : undefined;
   const hasMore = source.id === undefined && pageSize > 0 && count === pageSize;
   const nextOffset = hasMore ? retstart + count : undefined;
+  const uids = allRecords.map((record) => record.uid);
+  const historyUsed =
+    source.webEnv !== undefined && source.queryKey !== undefined
+      ? { db, web_env: source.webEnv, query_key: source.queryKey }
+      : undefined;
+  const next = hasMore
+    ? nextStep(
+        'eutils_esummary',
+        { history: historyUsed, retstart: nextOffset },
+        'Page the same History set.',
+      )
+    : uids.length > 0
+      ? nextStep('eutils_efetch', { db, uids }, 'Download the records for these UIDs.')
+      : undefined;
   const structured = {
     database: db,
     ...(total !== undefined ? { total } : {}),
@@ -224,6 +248,9 @@ async function runESummary(
     ...(nextOffset !== undefined ? { next_offset: nextOffset } : {}),
     ...(batches.length > 1 ? { batches: batches.length } : {}),
     records: allRecords,
+    uids,
+    ...(historyUsed ? { history: historyUsed } : {}),
+    ...(next ? { next } : {}),
   };
   const markdown = [
     `# ESummary: ${allRecords.length} summary record(s) from \`${db}\``,
@@ -296,12 +323,25 @@ async function runEFetch(
   }
   const body = parts.join('\n\n');
   const recordCount = source.id !== undefined ? source.count : undefined;
+  const historyUsed =
+    source.webEnv !== undefined && source.queryKey !== undefined
+      ? { db, web_env: source.webEnv, query_key: source.queryKey }
+      : undefined;
+  const requestedUids = source.id !== undefined ? source.id.split(',') : undefined;
+  const next =
+    requestedUids !== undefined && requestedUids.length > 0 && requestedUids.length <= 500
+      ? nextStep('eutils_elink', { dbfrom: db, uids: requestedUids }, 'Follow links from these records.')
+      : undefined;
   const structured = {
     database: db,
     rettype: format.rettype ?? 'default',
     retmode: format.retmode ?? 'default',
+    ...(historyUsed ? { retstart, retmax: pageSize } : {}),
     ...(recordCount !== undefined ? { record_count: recordCount } : {}),
     ...(batches.length > 1 ? { batches: batches.length } : {}),
+    ...(historyUsed ? { history: historyUsed } : {}),
+    ...(requestedUids ? { uids: requestedUids } : {}),
+    ...(next ? { next } : {}),
     text: sanitizeUntrusted(body),
     untrusted: true,
   };
@@ -347,7 +387,7 @@ Args:
   - history (object, optional): handle from eutils_esearch, eutils_epost, or eutils_elink.
   - retstart (number, optional): first record index, for history sets. Default 0.
   - retmax (number, optional): records to return for a history set. Default 20, max 500.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Supply either uids or history, never both.
 
@@ -402,7 +442,7 @@ Args:
   - complexity (0 | 1 | 2 | 3 | 4, optional): amount of sequence record content.
   - retstart (number, optional): first record index, for history sets.
   - retmax (number, optional): records to return for a history set. Default 20, max 500.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Supply either uids or history, never both.
 

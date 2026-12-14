@@ -219,3 +219,54 @@ describe('untrusted workflow text', () => {
     expect(result.structuredContent.text).toContain('[fence-marker-removed]');
   });
 });
+describe('link_then_fetch source History', () => {
+  const SOURCE_HISTORY = { db: 'gene', web_env: 'MCID_S', query_key: '7' };
+  it('uses a supplied History handle without searching or posting', async () => {
+    const harness = createHarness((req) => {
+      if (req.endpoint === 'elink.fcgi') {
+        return json({
+          linksets: [
+            {
+              linksetdbhistories: [{ dbto: 'protein', linkname: 'gene_protein', querykey: '3' }],
+              webenv: 'MCID_Y',
+            },
+          ],
+        });
+      }
+      if (req.endpoint === 'efetch.fcgi') return text('>NP_005537.3 example\nMAAA');
+      return text('unexpected', 500);
+    });
+    const result = await harness.call('eutils_link_then_fetch', {
+      dbfrom: 'gene',
+      db: 'protein',
+      history: SOURCE_HISTORY,
+      response_format: 'json',
+    });
+    expect(result.isError).toBeFalsy();
+    expect(harness.calls.map((call) => call.endpoint)).toEqual(['elink.fcgi', 'efetch.fcgi']);
+    expect(harness.calls[0]?.params).toMatchObject({
+      dbfrom: 'gene',
+      db: 'protein',
+      WebEnv: 'MCID_S',
+      query_key: '7',
+    });
+    expect(result.structuredContent.source_history).toEqual(SOURCE_HISTORY);
+    expect(result.structuredContent.source_total).toBeUndefined();
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_efetch',
+      arguments: { history: { db: 'protein', web_env: 'MCID_Y', query_key: '3' } },
+    });
+  });
+  it('rejects a source History from another database without a request', async () => {
+    const harness = createHarness(() => text('unexpected', 500));
+    const result = await harness.call('eutils_link_then_fetch', {
+      dbfrom: 'gene',
+      db: 'protein',
+      history: { ...SOURCE_HISTORY, db: 'pubmed' },
+      response_format: 'json',
+    });
+    expect(result.isError).toBe(true);
+    expect(String(result.content[0]?.text)).toContain('does not match dbfrom');
+    expect(harness.calls).toHaveLength(0);
+  });
+});
