@@ -19,7 +19,14 @@ import {
 } from '../services/validate.js';
 import { parseXml } from '../services/xml.js';
 import { parseEPost, parseESearch } from './parse.js';
-import { HistorySchema, ResponseFormatSchema, requireTerm, STATEFUL_ANNOTATIONS } from './common.js';
+import {
+  HistorySchema,
+  NextStepSchema,
+  nextStep,
+  ResponseFormatSchema,
+  requireTerm,
+  STATEFUL_ANNOTATIONS,
+} from './common.js';
 const ESearchInput = z.object({
   db: z.string().min(1).describe('Entrez database to search, for example "pubmed" or "protein".'),
   term: z
@@ -102,6 +109,9 @@ const EPostInput = z.object({
     .describe(
       'WebEnv cookie from an earlier call. When set, the UIDs are appended to that Web Environment as a new query key.',
     ),
+  history: HistorySchema.optional().describe(
+    'History handle from an earlier call. Use instead of web_env to append the UIDs to that Web Environment.',
+  ),
   response_format: ResponseFormatSchema,
 });
 const HistoryOutput = z.looseObject({
@@ -122,11 +132,13 @@ const ESearchOutput = z.looseObject({
   query_translation: z.string().describe('How Entrez rewrote the query.'),
   term_translations: z.array(z.looseObject({ from: z.string(), to: z.string() })),
   history: HistoryOutput.optional().describe('Present when usehistory is true.'),
+  next: NextStepSchema.optional(),
 });
 const EPostOutput = z.looseObject({
   database: z.string(),
   uploaded: z.number(),
   history: HistoryOutput,
+  next: NextStepSchema.optional(),
 });
 async function runESearch(
   client: EUtilsClient,
@@ -190,6 +202,27 @@ async function runESearch(
     query_translation: countOnly ? '' : queryTranslation,
     term_translations: countOnly ? [] : translations,
     ...(history && !countOnly ? { history } : {}),
+    next: countOnly
+      ? nextStep('eutils_esearch', { db, term }, 'Repeat without rettype="count" to get UIDs.')
+      : uids.length > 0
+        ? history
+          ? nextStep(
+              'eutils_esummary',
+              { history },
+              'Screen these UIDs by title before downloading full records.',
+            )
+          : nextStep(
+              'eutils_esummary',
+              { db, uids },
+              'Screen these UIDs by title before downloading records.',
+            )
+        : page.has_more
+          ? nextStep(
+              'eutils_esearch',
+              { db, term, retstart: page.next_offset },
+              'The page is empty but later pages exist.',
+            )
+          : nextStep('eutils_espell', { db, term }, 'No UIDs matched; check the spelling.'),
   };
   const markdown = countOnly
     ? [
@@ -251,7 +284,22 @@ async function runEPost(
 ): Promise<ToolTextResult> {
   const db = validateDatabase(input.db);
   const uids = parseUids(input.uids);
-  const webEnv = input.web_env !== undefined ? validateWebEnv(input.web_env) : undefined;
+  if (input.web_env !== undefined && input.history !== undefined) {
+    throw new EUtilsError(
+      'validation',
+      'Both web_env and history were supplied.',
+      'Pass either a web_env cookie or a full history handle, not both.',
+    );
+  }
+  const historyInput = input.history ? validateHistory(input.history) : undefined;
+  if (historyInput !== undefined && historyInput.db !== db) {
+    throw new EUtilsError(
+      'validation',
+      `history.db '${historyInput.db}' does not match db '${db}'.`,
+      'Pass a history object whose db equals db, or omit history and use web_env.',
+    );
+  }
+  const webEnv = input.web_env !== undefined ? validateWebEnv(input.web_env) : historyInput?.web_env;
   const params: QueryParams = { db, id: uids.join(',') };
   if (webEnv !== undefined) params['WebEnv'] = webEnv;
   const res = await client.request({
@@ -275,7 +323,12 @@ async function runEPost(
       'Verify the UIDs exist in this database, then retry.',
     );
   }
-  const structured = { database: db, uploaded: uids.length, history };
+  const structured = {
+    database: db,
+    uploaded: uids.length,
+    history,
+    next: nextStep('eutils_efetch', { history }, 'Download the records for this History set.'),
+  };
   const markdown = [
     `# EPost: uploaded ${uids.length} UID(s) to \`${db}\``,
     '',
@@ -317,7 +370,7 @@ Args:
   - reldate (number, optional): only records with a datetype date in the last N days. Requires datetype.
   - usehistory (boolean, optional): return a History handle. Default true.
   - history (object, optional): append this search to an existing Web Environment. db must match history.db.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Returns:
   { database, term, rettype, total, count, offset, has_more, next_offset,
@@ -358,7 +411,8 @@ Args:
   - db (string): database the UIDs belong to, for example "gene".
   - uids (string[] | string): UIDs or accessions, as an array or comma-separated string.
   - web_env (string, optional): WebEnv cookie of an earlier call. Appends the UIDs to that Web Environment.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - history (object, optional): History handle from an earlier call. Use instead of web_env.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Returns:
   { database, uploaded, history: { db, web_env, query_key } }

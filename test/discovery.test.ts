@@ -19,6 +19,10 @@ describe('EGQuery fallback accounting', () => {
     expect(result.structuredContent.hits.map((entry: { db: string }) => entry.db)).toEqual(['pubmed']);
     expect(result.structuredContent.empty_databases).toEqual([]);
     expect(result.structuredContent.failed_databases).toHaveLength(11);
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_esearch',
+      arguments: { db: 'pubmed', term: 'cancer' },
+    });
   });
   it('fails the tool when every fallback database fails', async () => {
     const harness = createHarness((req) => {
@@ -95,6 +99,10 @@ describe('EInfo version 2.0 field flags', () => {
     });
     expect(result.structuredContent.fields[2].is_truncatable).toBeUndefined();
     expect(result.structuredContent.fields[2].is_rangeable).toBeUndefined();
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_esearch',
+      arguments: { db: 'pubmed' },
+    });
   });
   it('omits version by default', async () => {
     const harness = createHarness(() => json(einfoBody()));
@@ -106,5 +114,26 @@ describe('EInfo version 2.0 field flags', () => {
     const result = await harness.call('eutils_einfo', { db: 'notarealdb', response_format: 'json' });
     expect(result.isError).toBe(true);
     expect(harness.calls).toHaveLength(0);
+  });
+});
+describe('ESpell handoff', () => {
+  it('suggests a search with the corrected spelling', async () => {
+    const harness = createHarness(() =>
+      text(
+        '<eSpellResult><Query>breast cancr</Query><CorrectedQuery>breast cancer</CorrectedQuery></eSpellResult>',
+        200,
+        'text/xml',
+      ),
+    );
+    const result = await harness.call('eutils_espell', {
+      db: 'pubmed',
+      term: 'breast cancr',
+      response_format: 'json',
+    });
+    expect(result.structuredContent.corrected_query).toBe('breast cancer');
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_esearch',
+      arguments: { db: 'pubmed', term: 'breast cancer' },
+    });
   });
 });

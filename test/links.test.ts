@@ -27,6 +27,10 @@ describe('ELink defaults', () => {
     expect(result.structuredContent.total_linked).toBeUndefined();
     expect(result.structuredContent.stored_groups).toBe(1);
     expect(result.structuredContent.histories).toHaveLength(1);
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_efetch',
+      arguments: { history: { db: 'pmc', web_env: 'MCID_Y', query_key: '5' } },
+    });
   });
   it('rejects a citation list over the per-call ceiling before any request', async () => {
     const harness = createHarness(() => json({}));
@@ -304,6 +308,7 @@ describe('ELink output', () => {
       dbfrom: 'protein',
       uids: ['15718680'],
       cmd: 'acheck',
+      response_format: 'markdown',
     });
     const markdown = result.content[0].text;
     expect(markdown).toContain('Available links');
@@ -317,6 +322,7 @@ describe('ELink output', () => {
       dbfrom: 'protein',
       uids: ['15718680', '157427902'],
       cmd: 'lcheck',
+      response_format: 'markdown',
     });
     const markdown = result.content[0].text;
     expect(markdown).toContain('LinkOut checks');
@@ -340,6 +346,7 @@ describe('ELink output', () => {
     const result = await harness.call('eutils_elink', {
       dbfrom: 'gene',
       uids: ['7173'],
+      response_format: 'markdown',
     });
     expect(result.content[0].text).toContain('No links found');
     expect(result.structuredContent.groups).toEqual([]);
@@ -482,5 +489,10 @@ describe('ECitMatch request', () => {
     expect(harness.calls[0]!.params['db']).toBe('pubmed');
     const bdata = String(harness.calls[0]!.params['bdata']);
     expect(bdata.split('\r')).toHaveLength(2);
+    expect(result.structuredContent.pmids).toEqual(['3026048']);
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_esummary',
+      arguments: { db: 'pubmed', uids: ['3026048'] },
+    });
   });
 });

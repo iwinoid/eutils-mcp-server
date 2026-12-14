@@ -35,6 +35,25 @@ MCP client
 | `eutils_search_then_fetch` | Search and download in one call                 |
 | `eutils_link_then_fetch`   | Follow links and download the target records    |
 
+## Output
+
+Every tool returns JSON by default, both as its text content and as
+`structuredContent`. Pass `response_format: "markdown"` for a human-readable
+rendering.
+
+Results that can feed another call carry the identifiers that call needs
+(`database`, `uids`, `history`, `retstart`, `retmax`) and a `next` object with
+a ready-to-use tool name and arguments:
+
+```json
+"next": {
+  "tool": "eutils_esummary",
+  "arguments": { "history": { "db": "pubmed", "web_env": "...", "query_key": "1" } }
+}
+```
+
+Pass that object unchanged as the `history` argument of the suggested tool.
+
 ## Run
 
 Node.js 22.20 or newer.

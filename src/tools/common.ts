@@ -3,9 +3,9 @@ import { EUtilsError, type HistoryRef, type QueryParams } from '../types.js';
 import { parseUids, validateDatabase, validateHistory } from '../services/validate.js';
 export const ResponseFormatSchema = z
   .enum(['markdown', 'json'])
-  .default('markdown')
+  .default('json')
   .describe(
-    "Output format: 'markdown' for human-readable text, or 'json' for machine-readable data. Default: 'markdown'.",
+    "Output format: 'json' for machine-readable data, or 'markdown' for human-readable text. Default: 'json'.",
   );
 export const HistorySchema = z
   .object({
@@ -19,6 +19,21 @@ export const HistorySchema = z
   .describe(
     'Pointer to a UID set stored on the NCBI History server. Pass back the object returned by a previous call, unchanged.',
   );
+export const NextStepSchema = z
+  .object({
+    tool: z.string().min(1).describe('Tool to call next.'),
+    arguments: z.record(z.string(), z.unknown()).describe('Arguments ready to pass to that tool.'),
+    note: z.string().optional().describe('Why this call is the next step.'),
+  })
+  .describe('A ready-to-use next call assembled from this result.');
+export interface NextStep {
+  tool: string;
+  arguments: Record<string, unknown>;
+  note?: string;
+}
+export function nextStep(tool: string, args: Record<string, unknown>, note?: string): NextStep {
+  return { tool, arguments: args, ...(note !== undefined ? { note } : {}) };
+}
 export const UidSourceShape = {
   uids: z
     .union([z.string(), z.array(z.string())])

@@ -49,6 +49,60 @@ describe('ESummary History paging', () => {
     expect(result.structuredContent.next_offset).toBeUndefined();
   });
 });
+describe('JSON chaining for records', () => {
+  it('echoes the History handle and offers efetch for the returned UIDs', async () => {
+    const harness = createHarness(() => json(esummaryBody(2)));
+    const result = await harness.call('eutils_esummary', {
+      history: HISTORY,
+      retmax: 20,
+      response_format: 'json',
+    });
+    expect(result.structuredContent.history).toEqual(HISTORY);
+    expect(result.structuredContent.uids).toEqual(['30000001', '30000002']);
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_efetch',
+      arguments: { db: 'pubmed', uids: ['30000001', '30000002'] },
+    });
+  });
+  it('points the next ESummary page at the History handle', async () => {
+    const harness = createHarness(() => json(esummaryBody(20)));
+    const result = await harness.call('eutils_esummary', {
+      history: HISTORY,
+      retmax: 20,
+      response_format: 'json',
+    });
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_esummary',
+      arguments: { history: HISTORY, retstart: 20 },
+    });
+  });
+  it('echoes UIDs from EFetch and points at ELink', async () => {
+    const harness = createHarness(() => text('PMID- 1'));
+    const result = await harness.call('eutils_efetch', {
+      db: 'pubmed',
+      uids: ['1'],
+      response_format: 'json',
+    });
+    expect(result.structuredContent.uids).toEqual(['1']);
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_elink',
+      arguments: { dbfrom: 'pubmed', uids: ['1'] },
+    });
+  });
+  it('echoes the History cursor for a history-backed EFetch', async () => {
+    const harness = createHarness(() => text('PMID- 1'));
+    const result = await harness.call('eutils_efetch', {
+      history: HISTORY,
+      retstart: 10,
+      retmax: 5,
+      response_format: 'json',
+    });
+    expect(result.structuredContent.history).toEqual(HISTORY);
+    expect(result.structuredContent.retstart).toBe(10);
+    expect(result.structuredContent.retmax).toBe(5);
+    expect(result.structuredContent.uids).toBeUndefined();
+  });
+});
 describe('EFetch truncation', () => {
   const LONG_BODY = 'H'.repeat(20000) + 'T'.repeat(10000);
   it('keeps head and tail for a single record fetched through history', async () => {

@@ -12,10 +12,17 @@ import {
   sanitizeUntrusted,
   type ToolTextResult,
 } from '../services/formatters.js';
-import { parseUids, validateDatabase, validateRetmax } from '../services/validate.js';
+import { parseUids, validateDatabase, validateHistory, validateRetmax } from '../services/validate.js';
 import { parseXml } from '../services/xml.js';
 import { parseELink, parseEPost, parseESearch, type LinkGroup } from './parse.js';
-import { ResponseFormatSchema, requireTerm, STATEFUL_ANNOTATIONS } from './common.js';
+import {
+  HistorySchema,
+  NextStepSchema,
+  nextStep,
+  ResponseFormatSchema,
+  requireTerm,
+  STATEFUL_ANNOTATIONS,
+} from './common.js';
 const SearchThenFetchInput = z.object({
   db: z.string().min(1).describe('Entrez database to search, for example "pubmed".'),
   term: z.string().min(1).describe('Entrez query, for example "CRISPR AND 2024[pdat]".'),
@@ -46,6 +53,9 @@ const LinkThenFetchInput = z.object({
     .union([z.string(), z.array(z.string())])
     .optional()
     .describe('Source UIDs in dbfrom. Use instead of term.'),
+  history: HistorySchema.optional().describe(
+    'Source History handle from eutils_esearch, eutils_epost, or eutils_elink. Use instead of term or uids; history.db must equal dbfrom.',
+  ),
   linkname: z.string().optional().describe('Specific link to follow. Use eutils_einfo to list valid names.'),
   retmax: z
     .number()
@@ -77,6 +87,7 @@ const SearchThenFetchOutput = z.looseObject({
   rettype: z.string().optional(),
   retmode: z.string().optional(),
   history: HistoryRefOutput,
+  next: NextStepSchema.optional(),
   text: z
     .string()
     .describe('Record text with fence markers removed. The markdown rendering fences it as external data.'),
@@ -88,7 +99,10 @@ const SearchThenFetchOutput = z.looseObject({
 const LinkThenFetchOutput = z.looseObject({
   dbfrom: z.string(),
   dbto: z.string(),
-  source_total: z.number(),
+  source_total: z
+    .number()
+    .optional()
+    .describe('Source record count; omitted when the source is a History set with no known count.'),
   requested: z.number().optional().describe('Records requested from the target set.'),
   retrieved: z
     .number()
@@ -99,6 +113,7 @@ const LinkThenFetchOutput = z.looseObject({
   retmode: z.string().optional(),
   source_history: HistoryRefOutput.optional(),
   history: HistoryRefOutput.optional(),
+  next: NextStepSchema.optional(),
   text: z
     .string()
     .describe('Record text with fence markers removed. The markdown rendering fences it as external data.'),
@@ -192,7 +207,15 @@ async function runSearchThenFetch(
   const format = resolveFetchFormat(db, input.rettype, input.retmode);
   const { count, history } = await searchToHistory(client, db, term, signal);
   if (count === 0) {
-    const structured = { database: db, term, total: 0, retrieved: 0, history, text: '' };
+    const structured = {
+      database: db,
+      term,
+      total: 0,
+      retrieved: 0,
+      history,
+      text: '',
+      next: nextStep('eutils_espell', { db, term }, 'No records matched; check the spelling.'),
+    };
     const markdown = [
       `# No records found`,
       '',
@@ -211,6 +234,9 @@ async function runSearchThenFetch(
     rettype: format.rettype ?? 'default',
     retmode: format.retmode ?? 'default',
     history,
+    ...(count > retmax
+      ? { next: nextStep('eutils_efetch', { history, retstart: retmax }, 'Page the remaining records.') }
+      : {}),
     text: sanitizeUntrusted(body),
     untrusted: true,
   };
@@ -275,17 +301,31 @@ async function runLinkThenFetch(
   const format = resolveFetchFormat(dbto, input.rettype, input.retmode);
   const hasTerm = input.term !== undefined && input.term.trim().length > 0;
   const hasUids = input.uids !== undefined && String(input.uids).trim().length > 0;
-  if (hasTerm === hasUids) {
+  const hasHistory = input.history !== undefined;
+  const sourceCount = [hasTerm, hasUids, hasHistory].filter(Boolean).length;
+  if (sourceCount !== 1) {
     throw new EUtilsError(
       'validation',
-      hasTerm ? 'Both term and uids were supplied.' : 'Neither term nor uids was supplied.',
-      'Pass exactly one: term to search the source database, or uids to select source records directly.',
+      sourceCount === 0
+        ? 'Neither term, uids, nor history was supplied.'
+        : 'More than one of term, uids, and history was supplied.',
+      'Pass exactly one: term to search the source database, uids to select source records directly, or history from an earlier call.',
+    );
+  }
+  const sourceHistory = input.history ? validateHistory(input.history) : undefined;
+  if (sourceHistory !== undefined && sourceHistory.db !== dbfrom) {
+    throw new EUtilsError(
+      'validation',
+      `history.db '${sourceHistory.db}' does not match dbfrom '${dbfrom}'.`,
+      'Pass a history object whose db equals dbfrom, or omit history and use term or uids.',
     );
   }
   const sourceUids = hasUids ? parseUids(input.uids!) : undefined;
-  const source = hasTerm
+  const source: { count?: number; history: HistoryRef } = hasTerm
     ? await searchToHistory(client, dbfrom, requireTerm(input.term), signal)
-    : { count: sourceUids!.length, history: await postToHistory(client, dbfrom, sourceUids!, signal) };
+    : hasUids
+      ? { count: sourceUids!.length, history: await postToHistory(client, dbfrom, sourceUids!, signal) }
+      : { history: sourceHistory! };
   const linkParams: QueryParams = {
     dbfrom,
     db: dbto,
@@ -307,7 +347,7 @@ async function runLinkThenFetch(
     const structured = {
       dbfrom,
       dbto,
-      source_total: source.count,
+      ...(source.count !== undefined ? { source_total: source.count } : {}),
       requested: retmax,
       linked: 0,
       text: '',
@@ -327,7 +367,7 @@ async function runLinkThenFetch(
   const structured = {
     dbfrom,
     dbto,
-    source_total: source.count,
+    ...(source.count !== undefined ? { source_total: source.count } : {}),
     requested: retmax,
     ...(retrieved !== undefined ? { retrieved } : {}),
     ...(preferred?.linkname ? { linkname: preferred.linkname } : {}),
@@ -335,6 +375,11 @@ async function runLinkThenFetch(
     retmode: format.retmode ?? 'default',
     source_history: source.history,
     history: targetHistory,
+    next: nextStep(
+      'eutils_efetch',
+      { history: targetHistory, retstart: retmax },
+      'If more linked records remain, page the target set.',
+    ),
     text: sanitizeUntrusted(body),
     untrusted: true,
   };
@@ -380,7 +425,7 @@ Args:
   - retmax (number, optional): records to download. Default 20, max 500.
   - rettype (string, optional): explicit record format. Omit for the database default.
   - retmode ('text' | 'xml' | 'asn.1', optional): response encoding. Omit for the database default.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Returns:
   { database, term, total, retrieved, rettype, retmode, history, text }
@@ -420,14 +465,15 @@ returns records from the target database.
 Args:
   - dbfrom (string): source database, for example "gene".
   - db (string): target database to download from, for example "protein".
-  - term (string, optional): query in dbfrom. Pass exactly one of term or uids.
+  - term (string, optional): query in dbfrom. Pass exactly one of term, uids, or history.
   - uids (string[] | string, optional): source UIDs in dbfrom.
+  - history (object, optional): source History handle from an earlier call.
   - linkname (string, optional): specific link to follow.
   - retmax (number, optional): target records to download. Default 20, max 500.
   - rettype (string, optional): record format for the target database. Omit for the database default.
   - retmode ('text' | 'xml' | 'asn.1', optional): response encoding for the target database.
     Omit for the database default.
-  - response_format ('markdown' | 'json'): output format. Default 'markdown'.
+  - response_format ('markdown' | 'json'): output format. Default 'json'.
 
 Returns:
   { dbfrom, dbto, source_total, retrieved, rettype, retmode, source_history, history, text }

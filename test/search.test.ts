@@ -146,6 +146,7 @@ describe('ESearch History and date limits', () => {
       db: 'pubmed',
       term: 'cancer',
       rettype: 'count',
+      response_format: 'markdown',
     });
     const markdown = String(result.content[0]?.text);
     expect(markdown).toContain('Count-only request');
@@ -156,6 +157,7 @@ describe('ESearch History and date limits', () => {
     const result = await harness.call('eutils_esearch', {
       db: 'pubmed',
       term: 'cancer',
+      response_format: 'markdown',
     });
     const markdown = String(result.content[0]?.text);
     const uidsBlock = markdown.match(/## UIDs\n\n(\[[^\n]+\])/);
@@ -179,7 +181,7 @@ describe('EPost WebEnv', () => {
       id: '7173',
       WebEnv: 'MCID_existing',
     });
-    expect(result.structuredContent).toEqual({
+    expect(result.structuredContent).toMatchObject({
       database: 'gene',
       uploaded: 1,
       history: { db: 'gene', web_env: 'MCID_post', query_key: '1' },
@@ -217,5 +219,52 @@ describe('EPost WebEnv', () => {
     });
     expect(result.isError).toBe(true);
     expect(harness.calls).toHaveLength(0);
+  });
+  it('accepts a full History handle instead of web_env', async () => {
+    const harness = createHarness(() => text(EPOST_XML, 200, 'text/xml'));
+    const result = await harness.call('eutils_epost', {
+      db: 'pubmed',
+      uids: ['31452104'],
+      history: HISTORY,
+      response_format: 'json',
+    });
+    expect(result.isError).toBeFalsy();
+    expect(harness.calls[0]?.params['WebEnv']).toBe('MCID_existing');
+  });
+  it('rejects web_env and history together', async () => {
+    const harness = createHarness(() => text(EPOST_XML, 200, 'text/xml'));
+    const result = await harness.call('eutils_epost', {
+      db: 'pubmed',
+      uids: ['31452104'],
+      web_env: 'MCID_existing',
+      history: HISTORY,
+      response_format: 'json',
+    });
+    expect(result.isError).toBe(true);
+    expect(String(result.content[0]?.text)).toContain('Both web_env and history');
+    expect(harness.calls).toHaveLength(0);
+  });
+});
+describe('JSON chaining', () => {
+  it('defaults to JSON and suggests the next tool with ready arguments', async () => {
+    const harness = createHarness(() => json(esearchBody()));
+    const result = await harness.call('eutils_esearch', { db: 'pubmed', term: 'cancer' });
+    const body = JSON.parse(String(result.content[0]?.text)) as {
+      next: { tool: string; arguments: { history: { web_env: string } } };
+    };
+    expect(body.next.tool).toBe('eutils_esummary');
+    expect(body.next.arguments.history.web_env).toBe('MCID_new');
+  });
+  it('points epost at efetch with the returned History handle', async () => {
+    const harness = createHarness(() => text(EPOST_XML, 200, 'text/xml'));
+    const result = await harness.call('eutils_epost', {
+      db: 'pubmed',
+      uids: ['31452104'],
+      response_format: 'json',
+    });
+    expect(result.structuredContent.next).toMatchObject({
+      tool: 'eutils_efetch',
+      arguments: { history: { db: 'pubmed', web_env: 'MCID_post', query_key: '1' } },
+    });
   });
 });
