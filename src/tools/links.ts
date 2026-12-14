@@ -15,15 +15,17 @@ import {
 } from './parse.js';
 import {
   applySource,
-  NextStepSchema,
-  nextStep,
+  HistorySchema,
+  historyFromSource,
   READ_ONLY_ANNOTATIONS,
   requireTerm,
   resolveSource,
+  type ResolvedSource,
   ResponseFormatSchema,
   STATEFUL_ANNOTATIONS,
   UidSourceShape,
 } from './common.js';
+import { type NextStep, NextStepSchema, nextStep } from './handoff.js';
 const ELinkInput = z.object({
   dbfrom: z.string().min(1).describe('Source database holding the input UIDs, for example "pubmed".'),
   db: z
@@ -165,10 +167,7 @@ const ELinkOutput = z.looseObject({
     )
     .optional()
     .describe('LinkOut provider URLs and attributes. Present when cmd is llinks or prlinks.'),
-  histories: z
-    .array(z.looseObject({ db: z.string(), web_env: z.string(), query_key: z.string() }))
-    .optional()
-    .describe('Present when cmd is neighbor_history.'),
+  histories: z.array(HistorySchema).optional().describe('Present when cmd is neighbor_history.'),
   next: NextStepSchema.optional(),
 });
 const ECitMatchOutput = z.looseObject({
@@ -358,6 +357,43 @@ function historyBlock(histories: readonly HistoryRef[]): string {
     histories.map((history) => `- \`${JSON.stringify(history)}\``).join('\n'),
   ].join('\n');
 }
+function buildNextCall(
+  command: string,
+  dbfrom: string,
+  source: ResolvedSource,
+  histories: readonly HistoryRef[],
+  groups: readonly LinkGroup[],
+  availableLinks: readonly AvailableLink[],
+): NextStep | undefined {
+  const firstHistory = histories[0];
+  if (firstHistory !== undefined) {
+    return nextStep('eutils_efetch', { history: firstHistory }, 'Download the linked records.');
+  }
+  const firstAvailable = availableLinks[0];
+  if (command === 'acheck' && firstAvailable !== undefined) {
+    return nextStep(
+      'eutils_elink',
+      {
+        dbfrom,
+        db: firstAvailable.dbto,
+        ...(source.id !== undefined
+          ? { uids: source.id.split(',') }
+          : { history: historyFromSource(source) }),
+        linkname: firstAvailable.linkname,
+      },
+      'Follow this link name for the same source set.',
+    );
+  }
+  const firstGroup = groups.find((group) => group.ids.length > 0);
+  if (firstGroup !== undefined) {
+    return nextStep(
+      'eutils_esummary',
+      { db: firstGroup.dbto, uids: firstGroup.ids.slice(0, 20) },
+      'Screen the linked UIDs before downloading the records.',
+    );
+  }
+  return undefined;
+}
 async function runELink(
   client: EUtilsClient,
   input: z.infer<typeof ELinkInput>,
@@ -525,32 +561,7 @@ async function runELink(
     providerLinks,
     totalLinked,
   };
-  const firstHistory = histories[0];
-  const firstGroup = groups.find((group) => group.ids.length > 0);
-  const firstAvailable = availableLinks[0];
-  const next =
-    firstHistory !== undefined
-      ? nextStep('eutils_efetch', { history: firstHistory }, 'Download the linked records.')
-      : command === 'acheck' && firstAvailable !== undefined
-        ? nextStep(
-            'eutils_elink',
-            {
-              dbfrom,
-              db: firstAvailable.dbto,
-              ...(source.id !== undefined
-                ? { uids: source.id.split(',') }
-                : { history: { db: dbfrom, web_env: source.webEnv, query_key: source.queryKey } }),
-              linkname: firstAvailable.linkname,
-            },
-            'Follow this link name for the same source set.',
-          )
-        : firstGroup !== undefined
-          ? nextStep(
-              'eutils_esummary',
-              { db: firstGroup.dbto, uids: firstGroup.ids.slice(0, 20) },
-              'Screen the linked UIDs before downloading the records.',
-            )
-          : undefined;
+  const next = buildNextCall(command, dbfrom, source, histories, groups, availableLinks);
   const structured = {
     dbfrom,
     ...(dbto !== undefined ? { dbto } : {}),

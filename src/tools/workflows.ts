@@ -15,14 +15,8 @@ import {
 import { parseUids, validateDatabase, validateHistory, validateRetmax } from '../services/validate.js';
 import { parseXml } from '../services/xml.js';
 import { parseELink, parseEPost, parseESearch, type LinkGroup } from './parse.js';
-import {
-  HistorySchema,
-  NextStepSchema,
-  nextStep,
-  ResponseFormatSchema,
-  requireTerm,
-  STATEFUL_ANNOTATIONS,
-} from './common.js';
+import { HistorySchema, ResponseFormatSchema, requireTerm, STATEFUL_ANNOTATIONS } from './common.js';
+import { NextStepSchema, nextStep } from './handoff.js';
 const SearchThenFetchInput = z.object({
   db: z.string().min(1).describe('Entrez database to search, for example "pubmed".'),
   term: z.string().min(1).describe('Entrez query, for example "CRISPR AND 2024[pdat]".'),
@@ -74,11 +68,6 @@ const LinkThenFetchInput = z.object({
     .describe('Response encoding for the target database. Omit for the database default.'),
   response_format: ResponseFormatSchema,
 });
-const HistoryRefOutput = z.looseObject({
-  db: z.string(),
-  web_env: z.string(),
-  query_key: z.string(),
-});
 const SearchThenFetchOutput = z.looseObject({
   database: z.string(),
   term: z.string(),
@@ -86,7 +75,7 @@ const SearchThenFetchOutput = z.looseObject({
   retrieved: z.number(),
   rettype: z.string().optional(),
   retmode: z.string().optional(),
-  history: HistoryRefOutput,
+  history: HistorySchema,
   next: NextStepSchema.optional(),
   text: z
     .string()
@@ -111,8 +100,8 @@ const LinkThenFetchOutput = z.looseObject({
   linkname: z.string().optional(),
   rettype: z.string().optional(),
   retmode: z.string().optional(),
-  source_history: HistoryRefOutput.optional(),
-  history: HistoryRefOutput.optional(),
+  source_history: HistorySchema.optional(),
+  history: HistorySchema.optional(),
   next: NextStepSchema.optional(),
   text: z
     .string()

@@ -6,13 +6,8 @@ import { errorResult, respond, type ToolTextResult } from '../services/formatter
 import { validateDatabase } from '../services/validate.js';
 import { asArray, parseXml, textOf } from '../services/xml.js';
 import { parseEGQuery, parseESpell, requireSection, type EGQueryEntry } from './parse.js';
-import {
-  NextStepSchema,
-  nextStep,
-  READ_ONLY_ANNOTATIONS,
-  ResponseFormatSchema,
-  requireTerm,
-} from './common.js';
+import { READ_ONLY_ANNOTATIONS, ResponseFormatSchema, requireTerm } from './common.js';
+import { NextStepSchema, nextStep } from './handoff.js';
 const EInfoInput = z.object({
   db: z
     .string()
