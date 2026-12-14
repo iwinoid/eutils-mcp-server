@@ -17,13 +17,13 @@ import { parseESummary, type CompactRecord } from './parse.js';
 import {
   applySource,
   HistorySchema,
-  NextStepSchema,
-  nextStep,
+  historyFromSource,
   READ_ONLY_ANNOTATIONS,
   resolveDbAndSource,
   ResponseFormatSchema,
   UidSourceShape,
 } from './common.js';
+import { NextStepSchema, nextStep } from './handoff.js';
 const ESummaryInput = z.object({
   db: z
     .string()
@@ -232,10 +232,7 @@ async function runESummary(
   const hasMore = source.id === undefined && pageSize > 0 && count === pageSize;
   const nextOffset = hasMore ? retstart + count : undefined;
   const uids = allRecords.map((record) => record.uid);
-  const historyUsed =
-    source.webEnv !== undefined && source.queryKey !== undefined
-      ? { db, web_env: source.webEnv, query_key: source.queryKey }
-      : undefined;
+  const historyUsed = historyFromSource(source);
   const next = hasMore
     ? nextStep(
         'eutils_esummary',
@@ -329,10 +326,7 @@ async function runEFetch(
   }
   const body = parts.join('\n\n');
   const recordCount = source.id !== undefined ? source.count : undefined;
-  const historyUsed =
-    source.webEnv !== undefined && source.queryKey !== undefined
-      ? { db, web_env: source.webEnv, query_key: source.queryKey }
-      : undefined;
+  const historyUsed = historyFromSource(source);
   const requestedUids = source.id !== undefined ? source.id.split(',') : undefined;
   const next =
     requestedUids !== undefined && requestedUids.length > 0 && requestedUids.length <= 500

@@ -127,6 +127,26 @@ describe('respond', () => {
     expect(parsed.truncated).toBe(true);
     expect(parsed.truncation_message).toContain('reduced to fit');
   });
+  it('keeps the next handoff intact while the rest is shrunk', () => {
+    const uids = Array.from({ length: 500 }, (_, index) => String(index));
+    const records = Array.from({ length: 500 }, (_, index) => ({
+      uid: String(index),
+      title: 'x'.repeat(100),
+    }));
+    const result = respond({
+      structured: { records, next: { tool: 'eutils_efetch', arguments: { uids } } },
+      markdown: '',
+      format: 'json',
+    });
+    const parsed = JSON.parse(resultText(result)) as {
+      records: unknown[];
+      next: { arguments: { uids: string[] } };
+      truncated?: boolean;
+    };
+    expect(parsed.truncated).toBe(true);
+    expect(parsed.next.arguments.uids).toEqual(uids);
+    expect(parsed.records.length).toBeLessThan(500);
+  });
 });
 describe('errorResult', () => {
   it('renders an EUtilsError with its suggestion', () => {

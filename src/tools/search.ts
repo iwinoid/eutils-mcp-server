@@ -19,14 +19,8 @@ import {
 } from '../services/validate.js';
 import { parseXml } from '../services/xml.js';
 import { parseEPost, parseESearch } from './parse.js';
-import {
-  HistorySchema,
-  NextStepSchema,
-  nextStep,
-  ResponseFormatSchema,
-  requireTerm,
-  STATEFUL_ANNOTATIONS,
-} from './common.js';
+import { HistorySchema, ResponseFormatSchema, requireTerm, STATEFUL_ANNOTATIONS } from './common.js';
+import { NextStepSchema, nextStep } from './handoff.js';
 const ESearchInput = z.object({
   db: z.string().min(1).describe('Entrez database to search, for example "pubmed" or "protein".'),
   term: z
@@ -114,11 +108,6 @@ const EPostInput = z.object({
   ),
   response_format: ResponseFormatSchema,
 });
-const HistoryOutput = z.looseObject({
-  db: z.string().describe('Database the set belongs to.'),
-  web_env: z.string().describe('WebEnv cookie for the History server.'),
-  query_key: z.string().describe('Query key inside that web environment.'),
-});
 const ESearchOutput = z.looseObject({
   database: z.string(),
   term: z.string(),
@@ -131,13 +120,13 @@ const ESearchOutput = z.looseObject({
   uids: z.array(z.string()),
   query_translation: z.string().describe('How Entrez rewrote the query.'),
   term_translations: z.array(z.looseObject({ from: z.string(), to: z.string() })),
-  history: HistoryOutput.optional().describe('Present when usehistory is true.'),
+  history: HistorySchema.optional().describe('Present when usehistory is true.'),
   next: NextStepSchema.optional(),
 });
 const EPostOutput = z.looseObject({
   database: z.string(),
   uploaded: z.number(),
-  history: HistoryOutput,
+  history: HistorySchema,
   next: NextStepSchema.optional(),
 });
 async function runESearch(

@@ -97,34 +97,46 @@ function truncatePlain(text: string, limit: number): string {
     text.slice(text.length - tail)
   );
 }
-function walkStrings(value: JsonLike, limit: number): void {
+function walkStrings(value: JsonLike, limit: number, insideHandoff = false): void {
   if (Array.isArray(value)) {
     for (let index = 0; index < value.length; index += 1) {
       const item = value[index];
-      if (typeof item === 'string') value[index] = truncatePlain(item, limit);
-      else if (item !== undefined) walkStrings(item, limit);
+      if (typeof item === 'string') {
+        if (!insideHandoff) value[index] = truncatePlain(item, limit);
+      } else if (item !== undefined) {
+        walkStrings(item, limit, insideHandoff);
+      }
     }
     return;
   }
   if (!isRecord(value)) return;
   for (const key of Object.keys(value)) {
     const item = value[key];
-    if (typeof item === 'string') value[key] = truncatePlain(item, limit);
-    else if (item !== undefined) walkStrings(item, limit);
+    const childHandoff = insideHandoff || key === 'next';
+    if (typeof item === 'string') {
+      if (!childHandoff) value[key] = truncatePlain(item, limit);
+    } else if (item !== undefined) {
+      walkStrings(item, limit, childHandoff);
+    }
   }
 }
 function shrinkLargestArray(value: JsonLike): boolean {
   let largest: JsonLike[] | undefined;
-  const visit = (node: JsonLike): void => {
+  const visit = (node: JsonLike, insideHandoff = false): void => {
     if (Array.isArray(node)) {
-      if (largest === undefined || JSON.stringify(node).length > JSON.stringify(largest).length) {
+      if (
+        !insideHandoff &&
+        (largest === undefined || JSON.stringify(node).length > JSON.stringify(largest).length)
+      ) {
         largest = node;
       }
-      for (const item of node) visit(item);
+      for (const item of node) visit(item, insideHandoff);
       return;
     }
     if (isRecord(node)) {
-      for (const item of Object.values(node)) visit(item);
+      for (const [key, item] of Object.entries(node)) {
+        visit(item, insideHandoff || key === 'next');
+      }
     }
   };
   visit(value);
