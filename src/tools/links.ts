@@ -4,7 +4,7 @@ import { MAX_CITATION_CHARS, MAX_CITATIONS } from '../constants.js';
 import { EUtilsError, type HistoryRef, type QueryParams } from '../types.js';
 import type { EUtilsClient } from '../services/eutilsClient.js';
 import { errorResult, respond, type ToolTextResult } from '../services/formatters.js';
-import { validateDatabase } from '../services/validate.js';
+import { requireTerm, validateDatabase } from '../services/validate.js';
 import {
   parseECitMatch,
   parseELink,
@@ -12,19 +12,15 @@ import {
   type LinkCheck,
   type LinkGroup,
   type ProviderLink,
-} from './parse.js';
+} from '../services/parse.js';
 import {
-  applySource,
   HistorySchema,
-  historyFromSource,
   READ_ONLY_ANNOTATIONS,
-  requireTerm,
-  resolveSource,
-  type ResolvedSource,
   ResponseFormatSchema,
   STATEFUL_ANNOTATIONS,
   UidSourceShape,
-} from './common.js';
+} from './contracts.js';
+import { applySource, historyFromSource, resolveSource, type ResolvedSource } from './sources.js';
 import { type NextStep, NextStepSchema, nextStep } from './handoff.js';
 const ELinkInput = z.object({
   dbfrom: z.string().min(1).describe('Source database holding the input UIDs, for example "pubmed".'),

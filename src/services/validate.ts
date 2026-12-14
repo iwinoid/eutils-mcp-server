@@ -121,3 +121,21 @@ export function validateHistory(history: { db: string; web_env: string; query_ke
   }
   return { db, web_env: webEnv, query_key: queryKey };
 }
+export function requireTerm(term: string | undefined): string {
+  const trimmed = (term ?? '').trim();
+  if (trimmed.length === 0) {
+    throw new EUtilsError(
+      'validation',
+      'The search term was empty.',
+      'Supply an Entrez query, for example "breast cancer AND 2008[pdat]". Use eutils_einfo to list searchable fields.',
+    );
+  }
+  if (trimmed.length > 2000) {
+    throw new EUtilsError(
+      'validation',
+      `The search term is ${trimmed.length} characters, over the 2000-character limit.`,
+      'Shorten the query, or split it into several searches combined with the History server.',
+    );
+  }
+  return trimmed;
+}

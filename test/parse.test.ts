@@ -13,7 +13,7 @@ import {
   parseESummary,
   parseESpell,
   requireSection,
-} from '../src/tools/parse.js';
+} from '../src/services/parse.js';
 import { EUtilsError } from '../src/types.js';
 import { parseXml } from '../src/services/xml.js';
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), 'fixtures');

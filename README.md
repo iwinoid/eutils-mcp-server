@@ -9,7 +9,8 @@ MCP client
   -> src/index.ts            stdio transport, server instructions
   -> src/tools/*             11 tool handlers and Zod schemas
   -> src/services/*          request client, rate limiter, validation,
-                             formatters, XML helpers, wire parameter map
+                             wire parsing, formatters, XML helpers,
+                             wire parameter map
   -> EUtilsClient            one egress point for every NCBI request
   -> NCBI E-utilities        https://eutils.ncbi.nlm.nih.gov/entrez/eutils/
 ```
