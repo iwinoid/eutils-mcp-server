@@ -59,7 +59,7 @@
     "prepublishOnly": "npm run ci"
   },
   "engines": {
-    "node": ">=22.20.0"
+    "node": ">=26.0.0"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.5.0",
@@ -70,9 +70,12 @@
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "oxlint": "^1.97.0",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "esbuild": true
   }
 }

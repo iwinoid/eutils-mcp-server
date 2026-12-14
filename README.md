@@ -57,7 +57,7 @@ Pass that object unchanged as the `history` argument of the suggested tool.
 
 ## Run
 
-Node.js 22.20 or newer.
+Node.js 26.0 or newer.
 
 ```console
 npm install

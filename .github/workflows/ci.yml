@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: ['22.20', '22.x']
+        node-version: ['26.0', '26.x']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
@@ -30,6 +30,9 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
+
+      - name: Use npm 12
+        run: npm install -g npm@12.2.3
 
       - name: Install
         run: npm ci
@@ -88,6 +91,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+
+      - name: Use npm 12
+        run: npm install -g npm@12.2.3
 
       - name: Install
         run: npm ci
