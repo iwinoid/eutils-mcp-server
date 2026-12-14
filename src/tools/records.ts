@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { BATCH_SIZE, DEFAULT_RETMAX } from '../constants.js';
+import { BATCH_SIZE, DEFAULT_RETMAX, MAX_UIDS_PER_CALL } from '../constants.js';
 import { EUtilsError, type QueryParams } from '../types.js';
 import type { EUtilsClient } from '../services/eutilsClient.js';
 import { EUTILS_PARAM } from '../services/eutilsParams.js';
@@ -40,7 +40,10 @@ const ESummaryInput = z.object({
     .number()
     .int()
     .min(1)
-    .max(BATCH_SIZE, `retmax must be ${BATCH_SIZE} or fewer. Page with retstart, or split the UID list.`)
+    .max(
+      BATCH_SIZE,
+      `retmax must be ${BATCH_SIZE} or fewer. Page a History set with retstart, or split the UID list.`,
+    )
     .optional()
     .describe(
       `Maximum summaries to return when using history (default ${DEFAULT_RETMAX}, max ${BATCH_SIZE}).`,
@@ -98,7 +101,10 @@ const EFetchInput = z.object({
     .number()
     .int()
     .min(1)
-    .max(BATCH_SIZE, `retmax must be ${BATCH_SIZE} or fewer. Page with retstart, or split the UID list.`)
+    .max(
+      BATCH_SIZE,
+      `retmax must be ${BATCH_SIZE} or fewer. Page a History set with retstart, or split the UID list.`,
+    )
     .optional()
     .describe(`Maximum records to return when using history (default ${DEFAULT_RETMAX}, max ${BATCH_SIZE}).`),
   response_format: ResponseFormatSchema,
@@ -404,7 +410,7 @@ Examples:
   - Don't use when: you need the full abstract or sequence (use eutils_efetch)
 
 Error Handling:
-  - Refuses more than 500 UIDs per call and batches larger lists internally
+  - Batches UID lists into requests of ${BATCH_SIZE}; refuses more than ${MAX_UIDS_PER_CALL} UIDs per call
   - Refuses to combine uids and history in one call
   - Rejects retmax above 500 rather than silently truncating`,
       inputSchema: ESummaryInput,
