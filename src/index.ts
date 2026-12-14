@@ -1,13 +1,17 @@
 #!/usr/bin/env node
+import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { createClientFromEnv } from './services/eutilsClient.js';
 import { registerAllTools } from './tools/registry.js';
+const { version: packageVersion } = createRequire(import.meta.url)('../package.json') as {
+  version: string;
+};
 function warn(message: string): void {
   process.stderr.write(`[eutils-mcp-server] ${message}\n`);
 }
 function readPackageVersion(): string {
-  return process.env['npm_package_version'] ?? '0.4.0';
+  return process.env['npm_package_version'] ?? packageVersion;
 }
 if (!process.env['NCBI_EMAIL']) {
   warn(
